@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "module": "Preserve",
+    "target": "ESNext",
+    "skipLibCheck": true,
+    "types": ["bun"],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src", "tests/*.ts", "drizzle.config.ts"]
+}

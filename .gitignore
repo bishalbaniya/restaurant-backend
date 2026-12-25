@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+test-results/
+playwright-report/
+*.sqlite3*
+media/
+.venv/
+__pycache__/
+.pytest_cache/
+*.dump

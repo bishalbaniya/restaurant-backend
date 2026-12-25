@@ -1,0 +1,13 @@
+.git
+.env*
+.venv
+*.sqlite3*
+*.zip
+**/__pycache__
+.pytest_cache
+media
+android
+staticfiles
+backups
+node_modules
+dist

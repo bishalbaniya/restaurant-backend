@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure a database password}
+      POSTGRES_USER: baresto
+      POSTGRES_DB: baresto
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./database/legacy.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U baresto -h 127.0.0.1"]
+      interval: 5s
+      retries: 15
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      retries: 12
+  migrate:
+    build:
+      context: .
+      target: builder
+    environment: &env
+      DATABASE_URL: postgresql://baresto:${POSTGRES_PASSWORD}@postgres:5432/baresto
+      REDIS_URL: redis://redis:6379/0
+    command: ["bun","run","migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    build: .
+    environment:
+      <<: *env
+      NODE_ENV: production
+      PLATFORM_ORIGIN: ${PLATFORM_ORIGIN:-}
+      RESTAURANT_ORIGIN: ${RESTAURANT_ORIGIN:-}
+      PLATFORM_USER: ${PLATFORM_USER:-}
+      PLATFORM_HASH: ${PLATFORM_HASH:-}
+      PLATFORM_TOTP: ${PLATFORM_TOTP:-}
+    ports: ["127.0.0.1:3309:3309"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  data:

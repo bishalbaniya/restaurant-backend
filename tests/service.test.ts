@@ -1,0 +1,142 @@
+import { test, expect } from "bun:test";
+import { sql } from "../src/infrastructure/database/database.client";
+import { call } from "./request";
+test("atomic dine-in submission, stock and serving", async () => {
+  if (
+    !/^baresto_[0-9]+_[0-9]+_test$/.test(
+      (await sql`select current_database() db`)[0].db,
+    )
+  )
+    throw Error("Run tests/run.sh");
+  const sign = async (username: string) =>
+    (
+      await (
+        await call("session", "", {
+          restaurant: "lakeside-grill",
+          username,
+          password: "kitchen1234",
+        })
+      ).json()
+    ).token;
+  const waiter = await sign("waiter"),
+    kitchen = await sign("kitchen");
+  const [table] = await (await call("tables", waiter)).json();
+  const [dish] = await (await call("menu", waiter)).json();
+  expect(dish.name).toBe("Grilled trout");
+  expect(dish.price).toBe("220.00");
+  const [ingredient] =
+    await sql`insert into restaurants_ingredient(name,stock,minimum,unit,branch_id) select 'Trout',2,0,'each',f.branch_id from restaurants_floor f join restaurants_table t on t.floor_id=f.id where t.id=${table.id} returning id`;
+  await sql`insert into restaurants_recipe(ingredient_id,item_id,quantity) values(${ingredient.id},${dish.id},1)`;
+  const body = {
+    kind: "dine_in",
+    requestId: crypto.randomUUID(),
+    table: table.id,
+    session: null,
+    items: [{ dish: dish.id, quantity: 2, price: dish.price }],
+  };
+  const send = () => call("orders", waiter, body);
+  expect((await call("orders", kitchen, body)).status).toBe(403);
+  const pair = await Promise.all([send(), send()]);
+  expect(pair.map((r) => r.status)).toEqual([200, 200]);
+  const { id } = await pair[0].json();
+  expect((await pair[1].json()).id).toBe(id);
+  const [notice] = await (await call("notices", kitchen)).json();
+  expect(notice.message).toBe("New order #" + id);
+  expect((await call("notices", await sign("admin"))).status).toBe(403);
+  expect(
+    (await call("notices/" + notice.id + "/dismiss", waiter, {})).status,
+  ).toBe(403);
+  expect(
+    (await call("notices/" + notice.id + "/dismiss", kitchen, {})).status,
+  ).toBe(200);
+  expect(await (await call("notices", kitchen)).json()).toEqual([]);
+  const [live] = await (await call("tables", waiter)).json();
+  expect(live.status).toBe("occupied");
+  expect(
+    (
+      await call("orders", waiter, {
+        ...body,
+        requestId: crypto.randomUUID(),
+        session: live.session,
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await sql`select stock::text from restaurants_ingredient where id=${ingredient.id}`
+    )[0].stock,
+  ).toBe("0.000");
+  expect(
+    (
+      await sql`select id from restaurants_movement where ingredient_id=${ingredient.id}`
+    ).length,
+  ).toBe(1);
+  const orders = await (await call("orders", waiter)).json();
+  const line = orders.find((o: { id: string }) => o.id === id).items[0];
+  const serve = () => call("items/" + line.id + "/serve", waiter, {});
+  expect((await serve()).status).toBe(409);
+  for (const status of ["preparing", "ready"])
+    expect((await call("kitchen/" + line.id, kitchen, { status })).status).toBe(
+      200,
+    );
+  expect((await (await call("notices", waiter)).json())[0].event).toBe("ready");
+  expect((await serve()).status).toBe(200);
+  expect(await (await call("notices", waiter)).json()).toEqual([]);
+  expect((await serve()).status).toBe(409);
+  const cashier = await sign("cashier");
+  expect(
+    (await call("checkout", waiter, { order: id, discount: "5.00" })).status,
+  ).toBe(403);
+  const issued = await call("checkout", waiter, { order: id });
+  expect(issued.status).toBe(200);
+  const bill = (await issued.json()).id;
+  const [due] = await (await call("bills", cashier)).json();
+  expect(due.total).toBe("440.00");
+  expect(due.balance).toBe("440.00");
+  const part = {
+    bill,
+    requestId: crypto.randomUUID(),
+    method: "cash",
+    amount: "100.00",
+    expectedBalance: due.balance,
+  };
+  const collect = () => call("payments", cashier, part);
+  expect(
+    (await Promise.all([collect(), collect()])).map((r) => r.status),
+  ).toEqual([200, 200]);
+  expect(
+    (await (await call("payments/" + part.requestId, cashier)).json()).amount,
+  ).toBe("100.00");
+  expect(
+    (await call("payments", cashier, { ...part, amount: "99.00" })).status,
+  ).toBe(409);
+  expect(
+    (
+      await call("payments", cashier, {
+        ...part,
+        requestId: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(409);
+  const final = {
+    bill,
+    requestId: crypto.randomUUID(),
+    method: "online",
+    amount: "340.00",
+    expectedBalance: "340.00",
+    reference: "QR-100",
+  };
+  expect((await call("payments", cashier, final)).status).toBe(400);
+  const result = await call("payments", cashier, { ...final, confirmed: true });
+  expect(result.status).toBe(200);
+  expect((await result.json()).paid).toBe(true);
+  expect((await (await call("tables", waiter)).json())[0].status).toBe("free");
+  const [receipt] = await (await call("bills?paid=true", cashier)).json();
+  expect(receipt.receipt.payments.length).toBe(2);
+  expect(receipt.balance).toBe("0.00");
+  expect(
+    (
+      await sql`select sum(amount)::text paid from payments_paymentrecord where bill_id=${bill}`
+    )[0].paid,
+  ).toBe("440.00");
+}, 60000);

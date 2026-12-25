@@ -1,0 +1,49 @@
+import { mutation } from "@/modules/auth/mutation";
+import { Elysia } from "elysia";
+import { z } from "zod";
+import { access } from "../auth/auth.service";
+import { id, orderBody } from "./order.model";
+import { menu, tables, rounds } from "./order.repository";
+import { send, serve } from "./order.service";
+export const serviceRoutes = new Elysia()
+  .get(
+    "/tables",
+    async ({ headers, status }) =>
+      (await access(headers.authorization, "serve", tables)) ??
+      status(401, "Sign in again"),
+  )
+  .get(
+    "/menu",
+    async ({ headers, status, query }) =>
+      (await access(headers.authorization, "serve", (tx, a) =>
+        menu(tx, a, query.search ?? "", query.offset ?? 0),
+      )) ?? status(401, "Sign in again"),
+    {
+      query: z.object({
+        search: z.string().max(100).optional(),
+        offset: z.coerce.number().int().min(0).max(100000).optional(),
+      }),
+    },
+  )
+  .get(
+    "/orders",
+    async ({ headers, status }) =>
+      (await access(headers.authorization, "serve", rounds)) ??
+      status(401, "Sign in again"),
+  )
+  .post(
+    "/orders",
+    async ({ headers, status, body }) =>
+      (await mutation(headers.authorization, "serve", "orders", (tx, a) =>
+        send(tx, a, body),
+      )) ?? status(401, "Sign in again"),
+    { body: orderBody },
+  )
+  .post(
+    "/items/:id/serve",
+    async ({ headers, status, params }) =>
+      (await mutation(headers.authorization, "serve", "service", (tx, a) =>
+        serve(tx, a, params.id),
+      )) ?? status(401, "Sign in again"),
+    { params: z.object({ id }) },
+  );
