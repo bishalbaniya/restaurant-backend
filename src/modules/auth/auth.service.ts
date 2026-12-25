@@ -21,6 +21,7 @@ export type Actor = {
   username: string;
 };
 const roles: Record<string, string[]> = {
+  configure: ["admin", "manager"],
   notices: ["manager", "kitchen", "waiter", "cashier"],
   kitchen: ["kitchen", "manager", "admin"],
   serve: ["waiter", "cashier", "manager", "admin"],
@@ -36,10 +37,12 @@ export function permitted(a: Actor, action: string) {
 }
 const fields = sql`(p.role='admin' and p.branch_id is null) owner,p.id employee,u.id actor,p.restaurant_id restaurant,b.id branch,r.name,b.name location,p.role,r.status,
  r.setup_complete setup,p.must_change_password temporary,p.auth_version version,l.username`;
-const joins = sql`join accounts_employeeprofile p on p.id=l.employee_id and p.restaurant_id=l.restaurant_id
+const joins = (
+  session = false,
+) => sql`join accounts_employeeprofile p on p.id=l.employee_id and p.restaurant_id=l.restaurant_id
  join auth_user u on u.id=p.user_id join restaurants_restaurant r on r.id=p.restaurant_id
  left join restaurants_branch b on b.restaurant_id=r.id and b.is_active and b.id=coalesce(p.branch_id,
- case when p.role='admin' then coalesce(p.preferred_branch_id,(select min(id) from restaurants_branch where restaurant_id=r.id and is_active)) end)`;
+ case when p.role='admin' then coalesce(${session ? sql`s.selected_branch` : sql`null`},p.preferred_branch_id,(select min(id) from restaurants_branch where restaurant_id=r.id and is_active)) end)`;
 const allowed = sql`u.is_active and not u.is_superuser and r.status<>'SUSPENDED' and
  (b.id is not null or (p.role='admin' and p.branch_id is null)) and
  (p.role='admin' or (r.status='ACTIVE' and r.setup_complete))`;
@@ -68,14 +71,14 @@ export async function login(
   device: "Browser" | "Android" = "Android",
 ) {
   const [candidate] =
-    await sql`select u.password,p.id,p.auth_version from staff_logins l ${joins} join workspaces w on w.restaurant_id=l.restaurant_id
+    await sql`select u.password,p.id,p.auth_version from staff_logins l ${joins()} join workspaces w on w.restaurant_id=l.restaurant_id
  where w.slug=${input.restaurant} and lower(l.username)=lower(${input.username}) and ${allowed}`;
   if (!(await verify(input.password, candidate?.password)) || !candidate)
     return null;
   return sql.begin(async (tx) => {
     const [a] = await tx<
       Actor[]
-    >`select ${fields} from staff_logins l ${joins} where p.id=${candidate.id} and u.password=${candidate.password} and p.auth_version=${candidate.auth_version} and ${allowed} for share of p,u,r,l`;
+    >`select ${fields} from staff_logins l ${joins()} where p.id=${candidate.id} and u.password=${candidate.password} and p.auth_version=${candidate.auth_version} and ${allowed} for share of p,u,r,l`;
     if (!a) return null;
     const keys = tokens();
     await tx`insert into staff_sessions(employee_id,digest,refresh_digest,auth_version,expires,refresh_expires,device)
@@ -87,7 +90,7 @@ export async function rotate(refresh: string) {
   return sql.begin(async (tx) => {
     const [a] = await tx<
       (Actor & { id: string })[]
-    >`select ${fields},s.id from staff_sessions s join staff_logins l on l.employee_id=s.employee_id ${joins}
+    >`select ${fields},s.id from staff_sessions s join staff_logins l on l.employee_id=s.employee_id ${joins(true)}
  where s.refresh_digest=${digest(refresh)} and s.refresh_expires>now() and s.auth_version=p.auth_version and ${allowed}
  for update of s for share of p,u,r,l`;
     if (!a) return null;
@@ -110,7 +113,7 @@ export function access<T>(
       await tx`select r.id from restaurants_restaurant r join staff_logins l on l.restaurant_id=r.id join staff_sessions s on s.employee_id=l.employee_id where s.digest=${bearer(header)} and s.expires>now() for update of r`;
     const [a] = await tx<
       Actor[]
-    >`select ${fields} from staff_sessions s join staff_logins l on l.employee_id=s.employee_id ${joins}
+    >`select ${fields} from staff_sessions s join staff_logins l on l.employee_id=s.employee_id ${joins(true)}
  where s.digest=${bearer(header)} and s.expires>now() and s.auth_version=p.auth_version and ${allowed}
  ${action === "setup" ? sql`for update of r for share of s,p,u,l` : sql`for share of s,p,u,r,l`}`;
     if (!a) return null;

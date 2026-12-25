@@ -34,3 +34,9 @@ Configure RESTAURANT_ORIGIN to match the restaurant browser exactly, including s
 For backups use PostgreSQL 17 client utilities. Set PGHOST, PGPORT, PGUSER, PGDATABASE and a protected PGPASSFILE. Set BACKUP_DIR outside the checkout. Schedule scripts/backup.sh daily, transfer backups to encrypted off-host storage and monitor successful completion. Test recovery into a new empty database using pg_restore --exit-on-error --single-transaction --no-owner --no-acl -d restore_test FILE.dump. Verify tenant counts, invoice totals and payment aggregates before switching writers. Revoke old sessions after a disaster recovery. Database dumps do not include external media.
 
 This build still depends on the compatibility schema. It lacks full management, reporting, refund, storage and notification coverage. Do not cut over production data until a fresh read-only migration rehearsal, reconciliation and rollback test succeed.
+
+## Branch settings, layout and menu
+
+Back up PostgreSQL before upgrading. Apply migrations 0004 and 0005 with bun run migrate before deploying the API or clients. Do not reload the compatibility schema. Session branch selection uses a tenant-consistent composite foreign key. After POST /api/v2/account/branch refresh the session immediately. The previous access credential expires and other devices keep their own branch.
+
+Restaurant-wide admins edit the business, opening hours and tax, categories, shared dish definitions and modifiers. Branch managers and admins can edit their floor plan and branch menu overrides. Layout coordinates are percentages. Floor and table writes require the revision returned by the current read. Occupancy follows live service. Archive referenced data to preserve past receipts. Use only disposable test databases for the fixture suite.

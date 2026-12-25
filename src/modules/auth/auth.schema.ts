@@ -31,6 +31,8 @@ export const sessions = pgTable(
   "staff_sessions",
   {
     id: uuid().defaultRandom().primaryKey(),
+    selectedBranch: bigint("selected_branch", { mode: "bigint" }),
+    tenant: bigint("tenant_id", { mode: "bigint" }),
     employee: id("employee_id").references(() => logins.employee),
     digest: text().notNull().unique(),
     version: id("auth_version"),

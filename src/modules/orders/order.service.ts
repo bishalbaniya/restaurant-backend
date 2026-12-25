@@ -45,7 +45,7 @@ export async function send(tx: TransactionSql, a: Actor, d: Draft) {
       throw new Conflict("Dish unavailable or price changed");
     const options =
       await tx`select g.id,g.min_select,g.max_select,g.is_required,o.id option,o.name,o.price_delta::text price
- from menus_modifiergroup g left join menus_modifieroption o on o.group_id=g.id where g.item_id=${item.id} order by g.id,o.id`;
+ from menus_modifiergroup g left join menus_modifieroption o on o.group_id=g.id where not g.archived and g.item_id=${item.id} order by g.id,o.id`;
     const selected = options.filter((o) => line.options.includes(o.option));
     if (selected.length !== line.options.length)
       throw new Conflict("Invalid options");

@@ -27,7 +27,7 @@ export async function menu(
   return await tx`select i.id::text id,i.name,c.name category,coalesce(bi.price,i.price)::text price,
  coalesce((select jsonb_agg(jsonb_build_object('name',g.name,'min',greatest(g.min_select,g.is_required::int),'max',g.max_select,'options',
  (select coalesce(jsonb_agg(jsonb_build_object('id',o.id::text,'name',o.name,'price',o.price_delta::text) order by o.id),'[]'::jsonb)
- from menus_modifieroption o where o.group_id=g.id)) order by g.id) from menus_modifiergroup g where g.item_id=i.id),'[]'::jsonb)::text groups
+ from menus_modifieroption o where o.group_id=g.id)) order by g.id) from menus_modifiergroup g where not g.archived and g.item_id=i.id),'[]'::jsonb)::text groups
  ${catalog(tx, a)} and position(lower(${search}) in lower(i.name||' '||c.name))>0
  order by i.is_featured desc,c.sort_order,i.sort_order,i.id limit 40 offset ${offset}`.then(
     (rows) => rows.map((row) => ({ ...row, groups: JSON.parse(row.groups) })),

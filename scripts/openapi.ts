@@ -1,3 +1,6 @@
+import { catalogData } from "../src/modules/catalog/catalog.model";
+import { layout } from "../src/modules/layout/layout.model";
+import { settings } from "../src/modules/settings/settings.model";
 import { z } from "zod";
 process.env.DATABASE_URL ??= "postgres://localhost/contracts";
 const { app } = await import("../src/app/app");
@@ -24,6 +27,13 @@ const session = actor.extend({ token: str, refresh: str, expires: num });
 const payment = z.object({ amount: str, method: str, reference: str });
 const option = id.extend({ name: str, price: str });
 const responses: Record<string, z.ZodType> = {
+  "GET catalog": catalogData,
+  "POST catalog": id,
+  "GET layout": layout,
+  "POST layout": id,
+  "GET settings": settings,
+  "POST settings": ok,
+  "POST account/branch": ok,
   "GET notices": z.array(id.extend({ event: str, message: str, created: str })),
   "POST notices/:id/dismiss": ok,
   "POST browser/session": session.omit({ refresh: true }),
