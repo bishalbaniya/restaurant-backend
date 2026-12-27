@@ -1,3 +1,4 @@
+import { checkRestaurantName } from "../auth/restaurant-name";
 import { createMember } from "../team/team.service";
 import { Elysia } from "elysia";
 import { z } from "zod";
@@ -90,6 +91,7 @@ export const platformRoutes = new Elysia()
     "/platform/restaurants",
     async ({ request, body, status }) =>
       (await operator(request, async (tx, user) => {
+        await checkRestaurantName(tx, body.name, undefined, body.slug);
         const [r] =
           await tx`insert into restaurants_restaurant(name,created_at,updated_at,status,setup_complete,menu_qr_token,primary_color,default_language,supported_languages,address,cover,email,legal_name,pan,payment_qr,phone,description,vat,logo)
  values(${body.name},now(),now(),'PENDING',false,gen_random_uuid(),'#17634e','en','en','','','','','','','','','','') returning id`;
@@ -114,6 +116,7 @@ export const platformRoutes = new Elysia()
             throw new Conflict("Status already applied");
           await tx`update restaurants_restaurant set status=${body.status},updated_at=now() where id=${r.id}`;
         } else if (body.action === "correct") {
+          await checkRestaurantName(tx, body.name, r.id);
           await tx`update restaurants_restaurant set name=${body.name},updated_at=now() where id=${r.id}`;
         } else if (body.action === "reset") {
           const [owner] =
@@ -143,6 +146,7 @@ export const platformRoutes = new Elysia()
         const [owner] =
           await tx`select id from accounts_employeeprofile where id=${a.employee} and branch_id is null`;
         if (!owner) throw new Denied();
+        await checkRestaurantName(tx, body.name, a.restaurant);
         const updated =
           await tx`update restaurants_restaurant set name=${body.name},legal_name=${body.legalName},pan=${body.pan},vat=${body.vat},address=${body.address},phone=${body.phone},email=${body.email},setup_complete=true,updated_at=now() where id=${a.restaurant} and not setup_complete returning id`;
         if (!updated.length) throw new Conflict("Setup already completed");

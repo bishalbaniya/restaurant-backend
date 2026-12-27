@@ -37,7 +37,6 @@ services:
       RESTAURANT_ORIGIN: ${RESTAURANT_ORIGIN:-}
       PLATFORM_USER: ${PLATFORM_USER:-}
       PLATFORM_HASH: ${PLATFORM_HASH:-}
-      PLATFORM_TOTP: ${PLATFORM_TOTP:-}
     ports: ["127.0.0.1:3309:3309"]
     depends_on:
       migrate: {condition: service_completed_successfully}

@@ -1,3 +1,4 @@
+import { checkBooking } from "./seating";
 import type { TransactionSql } from "postgres";
 import type { Actor } from "../auth/auth.service";
 import { digest } from "@/shared/security/password";
@@ -27,6 +28,7 @@ export async function send(tx: TransactionSql, a: Actor, d: Draft) {
       throw new Conflict("Table changed. Reload before sending.");
     if (!live && table.status !== "free")
       throw new Conflict("Table unavailable");
+    if (!live) await checkBooking(tx, table.id);
     session =
       live?.id ??
       (

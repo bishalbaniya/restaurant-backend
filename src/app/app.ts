@@ -1,6 +1,7 @@
 import { catalogRoutes } from "@/modules/catalog/catalog.routes";
 import { layoutRoutes } from "@/modules/layout/layout.routes";
 import { settingsRoutes } from "@/modules/settings/settings.routes";
+import { dining } from "@/modules/team/dining";
 import { notices } from "@/modules/notices/notices.routes";
 import { browserRoutes } from "@/modules/auth/browser.routes";
 import { teamRoutes } from "@/modules/team/team.routes";
@@ -56,6 +57,7 @@ export const app = new Elysia({ prefix: "/api/v2" })
   .use(settingsRoutes)
   .use(layoutRoutes)
   .use(catalogRoutes)
+  .use(dining)
   .use(notices)
   .use(serviceRoutes)
   .use(billingRoutes)

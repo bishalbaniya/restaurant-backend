@@ -1,3 +1,4 @@
+import { checkRestaurantName } from "../auth/restaurant-name";
 import { Elysia } from "elysia";
 import { z } from "zod";
 import { access, bearer, Denied } from "../auth/auth.service";
@@ -24,6 +25,7 @@ export const settingsRoutes = new Elysia()
       (await access(headers.authorization, "manage", async (tx, a) => {
         await owner(tx, a);
         if (b.branchId !== a.branch) throw new Denied();
+        await checkRestaurantName(tx, b.name, a.restaurant);
         const changed =
           await tx`update restaurants_restaurant set name=${b.name},legal_name=${b.legalName},pan=${b.pan},vat=${b.vat},phone=${b.phone},email=${b.email},address=${b.address},updated_at=clock_timestamp() where id=${a.restaurant} and updated_at::text=${b.revision} returning id`;
         const site =

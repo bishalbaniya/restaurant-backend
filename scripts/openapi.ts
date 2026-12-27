@@ -15,6 +15,11 @@ const actor = z.object({
   owner: bool,
   restaurant: str,
   restaurantId: str,
+  slug: str,
+  logo: str,
+  qr: str,
+  pan: str,
+  color: str,
   branch: nullable,
   branchId: nullable,
   role: z.enum(["admin", "manager", "kitchen", "waiter", "cashier"]),
@@ -27,6 +32,30 @@ const session = actor.extend({ token: str, refresh: str, expires: num });
 const payment = z.object({ amount: str, method: str, reference: str });
 const option = id.extend({ name: str, price: str });
 const responses: Record<string, z.ZodType> = {
+  "GET brand/:slug": id.extend({ name: str, logo: str, color: str }),
+  "GET dining": z.object({
+    branch: z.array(id.extend({ name: str })),
+    floor: z.array(id.extend({ name: str, parent: str })),
+    room: z.array(id.extend({ name: str, parent: str })),
+    table: z.array(
+      id.extend({ name: str, parent: str, room: nullable, capacity: num }),
+    ),
+    menu: z.array(id.extend({ name: str })),
+    category: z.array(id.extend({ name: str, parent: str })),
+    dish: z.array(
+      id.extend({
+        name: str,
+        parent: str,
+        price: str,
+        station: str,
+        available: bool,
+      }),
+    ),
+    profile: z.array(
+      id.extend({ name: str, logo: str, qr: str, color: str, pan: str }),
+    ),
+  }),
+  "POST dining": ok,
   "GET catalog": catalogData,
   "POST catalog": id,
   "GET layout": layout,
@@ -115,6 +144,7 @@ const responses: Record<string, z.ZodType> = {
     id.extend({ device: str, created: str, expires: str, current: bool }),
   ),
   "DELETE account/devices/:id": ok,
+  "POST tables": ok,
   "GET tables": z.array(
     id.extend({
       label: str,
@@ -123,6 +153,17 @@ const responses: Record<string, z.ZodType> = {
       status: str,
       session: nullable,
       checkout: bool,
+      billable: nullable,
+      ordered: bool,
+      bookings: z.array(
+        id.extend({
+          customer: str,
+          guests: num,
+          starts: str,
+          ends: str,
+          active: bool,
+        }),
+      ),
     }),
   ),
   "GET menu": z.array(
@@ -182,6 +223,7 @@ const responses: Record<string, z.ZodType> = {
   "POST payments": id.extend({ paid: bool }),
   "GET kitchen": z.array(
     id.extend({
+      orderNote: str,
       ticket: str,
       station: str,
       minutes: num,
@@ -230,6 +272,7 @@ for (const route of app.routes) {
       "POST platform/session",
       "POST browser/session",
       "GET health",
+      "GET brand/:slug",
       "POST session",
       "POST session/refresh",
     ].includes(name)

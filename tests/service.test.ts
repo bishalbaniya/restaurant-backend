@@ -21,6 +21,27 @@ test("atomic dine-in submission, stock and serving", async () => {
   const waiter = await sign("waiter"),
     kitchen = await sign("kitchen");
   const [table] = await (await call("tables", waiter)).json();
+  const change = (body: object) =>
+    call("tables", waiter, { table: table.id, ...body });
+  const booking = {
+    action: "reserve",
+    customer: "Sam",
+    guests: 2,
+    starts: new Date(Date.now() - 60000).toISOString(),
+    minutes: 90,
+  };
+  expect((await change(booking)).status).toBe(200);
+  expect((await change(booking)).status).toBe(409);
+  expect((await change({ action: "seat" })).status).toBe(409);
+  const [reserved] = await (await call("tables", waiter)).json();
+  expect(reserved.bookings[0].active).toBe(true);
+  expect(
+    (await change({ action: "seat", booking: reserved.bookings[0].id })).status,
+  ).toBe(200);
+  const [seated] = await (await call("tables", waiter)).json();
+  expect(
+    (await change({ action: "release", session: seated.session })).status,
+  ).toBe(200);
   const [dish] = await (await call("menu", waiter)).json();
   expect(dish.name).toBe("Grilled trout");
   expect(dish.price).toBe("220.00");
@@ -52,6 +73,30 @@ test("atomic dine-in submission, stock and serving", async () => {
   expect(await (await call("notices", kitchen)).json()).toEqual([]);
   const [live] = await (await call("tables", waiter)).json();
   expect(live.status).toBe("occupied");
+  const [other] =
+    await sql`insert into restaurants_table(floor_id,number,label,capacity,shape,plan_h,plan_w,qr_token,qr_code,status,archived) select floor_id,999,'Patio',4,'rectangle',12,16,gen_random_uuid(),'','free',false from restaurants_table where id=${table.id} returning id`;
+  expect(
+    (await change({ action: "move", target: other.id, session: live.session }))
+      .status,
+  ).toBe(200);
+  expect(
+    (await (await call("kitchen", kitchen)).json()).find(
+      (r: { ticket: string }) => r.ticket === id,
+    ).destination,
+  ).toBe("Patio");
+  expect(
+    (
+      await call("tables", waiter, {
+        action: "move",
+        table: other.id,
+        target: table.id,
+        session: live.session,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await change({ action: "release", session: live.session })).status,
+  ).toBe(409);
   expect(
     (
       await call("orders", waiter, {
@@ -83,6 +128,7 @@ test("atomic dine-in submission, stock and serving", async () => {
   expect((await serve()).status).toBe(200);
   expect(await (await call("notices", waiter)).json()).toEqual([]);
   expect((await serve()).status).toBe(409);
+  expect((await (await call("tables", waiter)).json())[0].billable).toBe(id);
   const cashier = await sign("cashier");
   expect(
     (await call("checkout", waiter, { order: id, discount: "5.00" })).status,

@@ -40,11 +40,19 @@ async function deliver(event: Event) {
       continue;
     if (
       event.topic === "payments" &&
-      !["admin", "manager", "cashier"].includes(c.profile.role)
+      !["admin", "manager", "cashier", "waiter"].includes(c.profile.role)
     )
       continue;
     if (await valid(c))
-      c.send(JSON.stringify({ id: event.id, topic: event.topic }));
+      c.send(
+        JSON.stringify({
+          id: event.id,
+          topic:
+            event.topic === "payments" && c.profile.role === "waiter"
+              ? "service"
+              : event.topic,
+        }),
+      );
   }
 }
 export async function subscribe() {

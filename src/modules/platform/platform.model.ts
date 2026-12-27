@@ -3,7 +3,6 @@ const required = (max: number) => z.string().trim().min(1).max(max);
 export const signIn = z.strictObject({
   username: required(100),
   password: z.string().min(1).max(256),
-  code: z.string().regex(/^\d{6}$/),
 });
 const password = z
   .string()

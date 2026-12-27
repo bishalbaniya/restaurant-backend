@@ -5,7 +5,16 @@ import { access } from "../auth/auth.service";
 import { id, orderBody } from "./order.model";
 import { menu, tables, rounds } from "./order.repository";
 import { send, serve } from "./order.service";
+import { seating, seatingBody } from "./seating";
 export const serviceRoutes = new Elysia()
+  .post(
+    "/tables",
+    async ({ headers, status, body }) =>
+      (await mutation(headers.authorization, "serve", "orders", (tx, a) =>
+        seating(tx, a, body),
+      )) ?? status(401, "Sign in again"),
+    { body: seatingBody },
+  )
   .get(
     "/tables",
     async ({ headers, status }) =>

@@ -21,7 +21,7 @@ test("role checks, rotated sessions, password changes and device revocation", as
       employee: string;
     };
   };
-  const first = await sign("waiter");
+  const first = await sign("river_waiter");
   expect((await call("kitchen", first.token)).status).toBe(403);
   const refresh = () => call("session/refresh", "", { refresh: first.refresh });
   const results = await Promise.all([refresh(), refresh()]);
@@ -29,7 +29,7 @@ test("role checks, rotated sessions, password changes and device revocation", as
   const rotated = await results.find((r) => r.ok)!.json();
   expect((await call("account", first.token)).status).toBe(401);
   expect((await call("account", rotated.token)).status).toBe(200);
-  const other = await sign("waiter");
+  const other = await sign("river_waiter");
   const devices = await (await call("account/devices", other.token)).json();
   expect(devices.length).toBe(2);
   const id = devices.find((d: { current: boolean }) => !d.current).id;

@@ -11,10 +11,10 @@ function lines(tx: TransactionSql, branch: string) {
 export async function tickets(tx: TransactionSql, branch: string) {
   return await tx`select i.id::text id,o.id::text ticket,i.item_name dish,i.quantity,i.station,i.status,
  coalesce(nullif(t.label,''),'Table '||t.number,o.kind) destination,o.is_priority priority,
- concat_ws(' · ',nullif(o.notes,''),nullif(i.notes,'')) notes,
+ o.notes as "orderNote",i.notes notes,
  array(select x->>'name' from jsonb_array_elements(i.option_snapshot) x) modifiers,
  floor(extract(epoch from now()-coalesce(i.sent_at,o.created_at))/60)::int minutes
- ${lines(tx, branch)} order by o.is_priority desc,o.created_at,i.id limit 200`;
+ ${lines(tx, branch)} order by o.is_priority desc,o.created_at,o.id,i.id`;
 }
 export async function advance(
   tx: TransactionSql,

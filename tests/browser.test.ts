@@ -21,7 +21,7 @@ test("origin checks, cookie rotation and logout", async () => {
             ? JSON.stringify(
                 path === "session"
                   ? {
-                      restaurant: "lakeside-grill",
+                      restaurant: "  Lakeside   GRILL  ",
                       username: "admin",
                       password: "kitchen1234",
                     }

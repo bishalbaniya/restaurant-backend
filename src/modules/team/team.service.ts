@@ -2,7 +2,7 @@ import type { TransactionSql } from "postgres";
 import type { Command } from "./team.model";
 import { Denied, type Actor } from "../auth/auth.service";
 import { Conflict } from "../orders/order.model";
-import { encode } from "@/shared/security/password";
+import { encode, verify } from "@/shared/security/password";
 export async function owner(tx: TransactionSql, a: Actor) {
   const [row] =
     await tx`select id from accounts_employeeprofile where id=${a.employee} and restaurant_id=${a.restaurant} and branch_id is null and role='admin'`;
@@ -12,6 +12,7 @@ export async function createMember(
   tx: TransactionSql,
   restaurant: string,
   member: {
+    direct?: boolean;
     username: string;
     password: string;
     role: string;
@@ -23,7 +24,7 @@ export async function createMember(
  values(${crypto.randomUUID()},${await encode(member.password)},true,false,false,'','','',now()) returning id`;
   const [profile] =
     await tx`insert into accounts_employeeprofile(user_id,restaurant_id,branch_id,role,must_change_password,auth_version,avatar,is_active_shift,created_at,updated_at)
- values(${user.id},${restaurant},${member.branch},${member.role},true,1,'',false,now(),now()) returning id`;
+ values(${user.id},${restaurant},${member.branch},${member.role},${!member.direct},1,'',false,now(),now()) returning id`;
   const login =
     await tx`insert into staff_logins(employee_id,restaurant_id,username) values(${profile.id},${restaurant},${member.username}) on conflict do nothing returning employee_id`;
   if (!login.length) throw new Conflict("Username in use");
@@ -33,7 +34,21 @@ export async function manage(tx: TransactionSql, a: Actor, b: Command) {
   await owner(tx, a);
   const tenant = a.restaurant;
   let target: string;
-  if (b.action === "branch") {
+  if (b.action === "self") {
+    target = a.employee;
+    const [user] =
+      await tx`select password from auth_user where id=${a.actor} for update`;
+    if (!(await verify(b.current, user.password)))
+      throw new Conflict("Check your current password.");
+    const duplicate =
+      await tx`select employee_id from staff_logins where restaurant_id=${tenant} and lower(username)=lower(${b.username}) and employee_id<>${target}`;
+    if (duplicate.length) throw new Conflict("Username in use");
+    await tx`update staff_logins set username=${b.username} where employee_id=${target}`;
+    if (b.password)
+      await tx`update auth_user set password=${await encode(b.password)} where id=${a.actor}`;
+    await tx`update accounts_employeeprofile set auth_version=auth_version+1,updated_at=now() where id=${target}`;
+    await tx`delete from staff_sessions where employee_id=${target}`;
+  } else if (b.action === "branch") {
     const [duplicate] =
       await tx`select id from restaurants_branch where restaurant_id=${tenant} and lower(name)=lower(${b.name}) and id<>${b.id ?? "0"}`;
     if (duplicate) throw new Conflict("Branch name in use");
@@ -76,7 +91,7 @@ export async function manage(tx: TransactionSql, a: Actor, b: Command) {
       } else if (b.action === "reset") {
         await tx`update auth_user set password=${await encode(b.password)} where id=${row.user_id}`;
       }
-      await tx`update accounts_employeeprofile set auth_version=auth_version+1,updated_at=now(),must_change_password=must_change_password or ${b.action === "reset"} where id=${target} and restaurant_id=${tenant}`;
+      await tx`update accounts_employeeprofile set auth_version=auth_version+1,updated_at=now(),must_change_password=case when ${b.action === "reset"} then ${!(b.action === "reset" && b.direct)} else must_change_password end where id=${target} and restaurant_id=${tenant}`;
       await tx`delete from staff_sessions where employee_id=${target}`;
     }
   }

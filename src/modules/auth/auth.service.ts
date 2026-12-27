@@ -12,6 +12,11 @@ export type Actor = {
   restaurant: string;
   branch: string | null;
   name: string;
+  slug: string;
+  pan: string;
+  logo: string;
+  qr: string;
+  color: string;
   location: string | null;
   role: string;
   status: string;
@@ -35,7 +40,7 @@ export function permitted(a: Actor, action: string) {
   if (a.temporary || !roles[action]?.includes(a.role)) return false;
   return action === "setup" || (a.setup && a.status === "ACTIVE" && !!a.branch);
 }
-const fields = sql`(p.role='admin' and p.branch_id is null) owner,p.id employee,u.id actor,p.restaurant_id restaurant,b.id branch,r.name,b.name location,p.role,r.status,
+const fields = sql`(p.role='admin' and p.branch_id is null) owner,p.id employee,u.id actor,p.restaurant_id restaurant,b.id branch,r.name,(select slug from workspaces where restaurant_id=r.id) slug,r.pan,r.logo_url logo,r.qr_url qr,r.primary_color color,b.name location,p.role,r.status,
  r.setup_complete setup,p.must_change_password temporary,p.auth_version version,l.username`;
 const joins = (
   session = false,
@@ -56,6 +61,11 @@ function profile(a: Actor) {
     employee: a.employee,
     owner: a.owner,
     restaurant: a.name,
+    slug: a.slug,
+    pan: a.pan,
+    logo: a.logo,
+    qr: a.qr,
+    color: a.color,
     restaurantId: a.restaurant,
     branch: a.location,
     branchId: a.branch,
@@ -70,9 +80,15 @@ export async function login(
   input: z.infer<typeof credentials>,
   device: "Browser" | "Android" = "Android",
 ) {
+  // Resolve the restaurant before looking up staff. Shared usernames must never
+  // decide which workspace an ambiguous display name belongs to.
+  const restaurant = input.restaurant.trim().replace(/\s+/g, " ");
   const [candidate] =
-    await sql`select u.password,p.id,p.auth_version from staff_logins l ${joins()} join workspaces w on w.restaurant_id=l.restaurant_id
- where w.slug=${input.restaurant} and lower(l.username)=lower(${input.username}) and ${allowed}`;
+    await sql`select u.password,p.id,p.auth_version from staff_logins l ${joins()} where l.restaurant_id=(
+ select min(w.restaurant_id) from workspaces w join restaurants_restaurant business on business.id=w.restaurant_id
+ where lower(regexp_replace(trim(business.name),'[[:space:]]+',' ','g'))=lower(${restaurant}) or w.slug=lower(${restaurant})
+ having count(*)=1
+ ) and lower(l.username)=lower(${input.username}) and ${allowed}`;
   if (!(await verify(input.password, candidate?.password)) || !candidate)
     return null;
   return sql.begin(async (tx) => {

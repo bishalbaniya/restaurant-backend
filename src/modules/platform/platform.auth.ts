@@ -1,4 +1,3 @@
-import { TOTP } from "otpauth";
 import { sql } from "@/infrastructure/database/database.client";
 import { digest } from "@/shared/security/password";
 import { randomBytes } from "node:crypto";
@@ -16,18 +15,9 @@ function config() {
   const {
     PLATFORM_USER: user,
     PLATFORM_HASH: hash,
-    PLATFORM_TOTP: secret,
     PLATFORM_ORIGIN: origin,
   } = process.env;
-  if (
-    !user ||
-    !hash ||
-    !secret ||
-    !origin ||
-    !hash.startsWith("$argon2id$") ||
-    secret.length < 32
-  )
-    return;
+  if (!user || !hash || !origin || !hash.startsWith("$argon2id$")) return;
   if (
     !origin.startsWith("https://") &&
     !(
@@ -39,9 +29,8 @@ function config() {
   return {
     user,
     hash,
-    secret,
     origin,
-    version: digest(JSON.stringify([user, hash, secret, origin])),
+    version: digest(JSON.stringify([user, hash, origin])),
   };
 }
 export async function authenticate(
@@ -56,18 +45,8 @@ export async function authenticate(
     input.username !== c.user
   )
     return;
-  const timestamp = Date.now();
-  const delta = new TOTP({ secret: c.secret }).validate({
-    token: input.code,
-    window: 1,
-    timestamp,
-  });
-  if (delta === null) return;
-  const step = Math.floor(timestamp / 30000) + delta;
   return sql.begin(async (tx) => {
-    const rows =
-      await tx`insert into platform_operators(username,last_step) values(${c.user},${step}) on conflict(username) do update set last_step=excluded.last_step where platform_operators.last_step<excluded.last_step returning username`;
-    if (!rows.length) return null;
+    await tx`insert into platform_operators(username,last_step) values(${c.user},0) on conflict(username) do nothing`;
     const token = randomBytes(32).toString("hex");
     await tx`delete from platform_sessions where created<now()-interval '30 minutes'`;
     await tx`insert into platform_sessions(digest,username,version) values(${digest(token)},${c.user},${c.version})`;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 export const credentials = z.strictObject({
-  restaurant: z.string().trim().toLowerCase().min(1).max(100),
+  restaurant: z.string().trim().min(1).max(200),
   username: z.string().trim().min(1).max(150),
   password: z.string().min(1).max(256),
 });

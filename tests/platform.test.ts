@@ -1,9 +1,8 @@
 import { test, expect } from "bun:test";
-import { TOTP, Secret } from "otpauth";
 import { app } from "../src/app/app";
 import { sql } from "../src/infrastructure/database/database.client";
 import { call } from "./request";
-test("TOTP provisioning, onboarding and lifecycle enforcement", async () => {
+test("Password login, provisioning, onboarding and lifecycle enforcement", async () => {
   if (
     !/^baresto_[0-9]+_[0-9]+_test$/.test(
       (await sql`select current_database() db`)[0].db,
@@ -11,13 +10,11 @@ test("TOTP provisioning, onboarding and lifecycle enforcement", async () => {
   )
     throw Error("Run tests/run.sh");
   const password = crypto.randomUUID(),
-    secret = new Secret({ size: 20 }),
     origin = "https://admin.example.test";
   Object.assign(process.env, {
     PLATFORM_ORIGIN: origin,
     PLATFORM_USER: "operator",
     PLATFORM_HASH: await Bun.password.hash(password),
-    PLATFORM_TOTP: secret.base32,
   });
   let cookie = "";
   const request = (path: string, body?: object, from = origin) =>
@@ -32,13 +29,18 @@ test("TOTP provisioning, onboarding and lifecycle enforcement", async () => {
   const credentials = {
     username: "operator",
     password,
-    code: new TOTP({ secret }).generate(),
   };
   const signed = await request("session", credentials);
   expect(signed.status).toBe(200);
   expect(signed.headers.get("set-cookie")).toContain("HttpOnly");
   cookie = signed.headers.get("set-cookie")!.split(";")[0];
-  expect((await request("session", credentials)).status).toBe(401);
+  expect(
+    (await request("session", { ...credentials, password: "incorrect" }))
+      .status,
+  ).toBe(401);
+  expect(
+    (await request("session", credentials, "https://elsewhere.example")).status,
+  ).toBe(401);
   const activity = await (await request("activity")).json();
   expect(activity.events[0].action).toBe("login");
   expect(activity.usage.sessions).toBeGreaterThanOrEqual(0);
@@ -53,6 +55,15 @@ test("TOTP provisioning, onboarding and lifecycle enforcement", async () => {
   ).toBe(401);
   const create = await request("restaurants", tenant);
   expect(create.status).toBe(200);
+  expect(
+    (
+      await request("restaurants", {
+        ...tenant,
+        name: "  NEW   bistro ",
+        slug: "different-id",
+      })
+    ).status,
+  ).toBe(409);
   const path = "restaurants/" + (await create.json()).id;
   expect((await request("restaurants", tenant)).status).toBe(409);
   const login = async (password: string) =>

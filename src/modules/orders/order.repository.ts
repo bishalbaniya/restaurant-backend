@@ -1,9 +1,13 @@
 import type { TransactionSql } from "postgres";
 import type { Actor } from "../auth/auth.service";
 export async function tables(tx: TransactionSql, a: Actor) {
-  return await tx`select t.id::text id,coalesce(nullif(t.label,''),'Table '||t.number) label,t.capacity,t.status,f.name floor,
+  return await tx`select t.id::text id,coalesce(nullif(t.label,''),'Table '||t.number) label,t.capacity,t.status,concat_ws(' · ',f.name,room.name) floor,
+ (select min(o.id)::text from orders_order o where o.session_id=s.id and not o.is_deleted and o.status not in ('paid','cancelled') having bool_and(o.status='served')) billable,
+ exists(select from orders_order o where o.session_id=s.id and not o.is_deleted and o.status<>'cancelled') ordered,
+ coalesce((select json_agg(json_build_object('id',r.id::text,'customer',r.customer,'guests',r.guests,'starts',r.starts,'ends',r.ends,'active',r.starts<=now()) order by r.starts) from restaurants_reservation r where r.table_id=t.id and not r.cancelled and r.ends>now()),'[]') bookings,
  s.id::text session,s.checkout_requested_at is not null checkout
  from restaurants_floor f join restaurants_table t on t.floor_id=f.id
+ left join dining_rooms room on room.id=t.room_id
  left join restaurants_tablesession s on s.table_id=t.id and s.is_active
  where f.branch_id=${a.branch} and not f.archived and not t.archived
  order by f.position,f.id,t.number`;
