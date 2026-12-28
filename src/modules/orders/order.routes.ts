@@ -36,9 +36,11 @@ export const serviceRoutes = new Elysia()
   )
   .get(
     "/orders",
-    async ({ headers, status }) =>
-      (await access(headers.authorization, "serve", rounds)) ??
-      status(401, "Sign in again"),
+    async ({ headers, status, query }) =>
+      (await access(headers.authorization, "serve", (tx, a) =>
+        rounds(tx, a, query.table),
+      )) ?? status(401, "Sign in again"),
+    { query: z.object({ table: id.optional() }) },
   )
   .post(
     "/orders",
@@ -47,6 +49,14 @@ export const serviceRoutes = new Elysia()
         send(tx, a, body),
       )) ?? status(401, "Sign in again"),
     { body: orderBody },
+  )
+  .post(
+    "/items/serve",
+    async ({ headers, status, body }) =>
+      (await mutation(headers.authorization, "serve", "service", (tx, a) =>
+        serve(tx, a, body.ids),
+      )) ?? status(401, "Sign in again"),
+    { body: z.strictObject({ ids: z.array(id).min(1).max(500) }) },
   )
   .post(
     "/items/:id/serve",

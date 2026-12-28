@@ -3,7 +3,8 @@ import { Elysia } from "elysia";
 import { z } from "zod";
 import { access, Denied, permitted } from "../auth/auth.service";
 import { checkoutBody, paymentBody } from "./billing.model";
-import { checkout, bills, lookup, pay } from "./billing.service";
+import { id } from "../orders/order.model";
+import { reopen, checkout, bills, lookup, pay } from "./billing.service";
 export const billingRoutes = new Elysia()
   .post(
     "/checkout",
@@ -19,6 +20,14 @@ export const billingRoutes = new Elysia()
         },
       )) ?? status(401, "Sign in again"),
     { body: checkoutBody },
+  )
+  .post(
+    "/checkout/undo",
+    async ({ headers, body, status }) =>
+      (await mutation(headers.authorization, "serve", "checkout", (tx, a) =>
+        reopen(tx, a, body.bill),
+      )) ?? status(401, "Sign in again"),
+    { body: z.strictObject({ bill: id }) },
   )
   .get(
     "/bills",

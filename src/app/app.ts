@@ -120,6 +120,38 @@ export const app = new Elysia({ prefix: "/api/v2" })
       )) ?? status(401, "Sign in again"),
   )
   .post(
+    "/kitchen",
+    async ({ headers, body, status }) =>
+      (await mutation(
+        headers.authorization,
+        "kitchen",
+        "kitchen",
+        async (tx, a) => {
+          if (
+            !(await advance(
+              tx,
+              a.branch!,
+              String(a.actor),
+              a.restaurant,
+              body.ids,
+              body.status,
+            ))
+          )
+            throw new Conflict("Kitchen list changed. Refresh and try again.");
+          return { ok: true };
+        },
+      )) ?? status(401, "Sign in again"),
+    {
+      body: z.strictObject({
+        ids: z
+          .array(z.string().regex(/^[1-9]\d{0,17}$/))
+          .min(1)
+          .max(500),
+        status: z.enum(["preparing", "ready"]),
+      }),
+    },
+  )
+  .post(
     "/kitchen/:id",
     async ({ headers, body, params, status }) => {
       const result = await mutation(

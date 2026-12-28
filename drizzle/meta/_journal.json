@@ -50,6 +50,13 @@
       "when": 1798200000000,
       "tag": "0006_dining",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0007_service",
+      "breakpoints": true
     }
   ]
 }

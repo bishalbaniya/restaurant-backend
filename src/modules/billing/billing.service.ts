@@ -56,16 +56,36 @@ export async function checkout(
   await tx`insert into accounts_notice(branch_id,role,event,message,key,created_at,updated_at) values(${a.branch},'cashier','checkout',${"Checkout #" + bill.id},${"checkout:" + bill.id},now(),now())`;
   return { id: bill.id };
 }
+export async function reopen(tx: TransactionSql, a: Actor, bill: string) {
+  const [row] =
+    await tx`select b.id,o.session_id from orders_bill b join invoices v on v.bill_id=b.id join orders_order o on o.id=b.order_id where b.id=${bill} and v.restaurant_id=${a.restaurant} and v.branch_id=${a.branch} and not b.is_paid and b.voided_at is null for update of b`;
+  if (
+    !row ||
+    (
+      await tx`select 1 from payments_paymentrecord where bill_id=${bill} limit 1`
+    ).length
+  )
+    throw new Conflict("Checkout changed or payment already started");
+  const orders =
+    await tx`update orders_order set checkout_bill_id=null,status='served',updated_at=now() where checkout_bill_id=${bill} and status='bill_requested' returning id`;
+  if (!orders.length) throw new Conflict("Checkout changed");
+  if (row.session_id)
+    await tx`update restaurants_tablesession set checkout_requested_at=null,updated_at=now() where id=${row.session_id} and is_active`;
+  await tx`update orders_bill set voided_at=now(),updated_at=now() where id=${bill}`;
+  await tx`insert into analytics_auditlog(restaurant_id,actor_id,action,target_type,target_id,delta,timestamp) values(${a.restaurant},${a.actor},'checkout.undo','orders.Bill',${bill},'{}',now())`;
+  return { ok: true };
+}
 export async function bills(
   tx: TransactionSql,
   a: Actor,
   paid: boolean,
   offset: number,
 ) {
-  return await tx`select b.id,v.number,b.subtotal::text,b.tax::text,b.discount::text,b.total::text,b.paid_at,
+  return await tx`select b.id,v.number,coalesce(nullif(t.label,''),'Table '||t.number,concat_ws(' · ',initcap(o.kind),o.customer_name)) destination,b.subtotal::text,b.tax::text,b.discount::text,b.total::text,b.paid_at,
  (b.total-coalesce((select sum(amount) from payments_paymentrecord where bill_id=b.id),0))::text balance,
  b.receipt::text receipt from invoices v join orders_bill b on b.id=v.bill_id
- where v.restaurant_id=${a.restaurant} and v.branch_id=${a.branch} and b.is_paid=${paid}
+ join orders_order o on o.id=b.order_id left join restaurants_tablesession s on s.id=o.session_id left join restaurants_table t on t.id=s.table_id
+ where v.restaurant_id=${a.restaurant} and v.branch_id=${a.branch} and b.voided_at is null and b.is_paid=${paid}
  order by v.issued desc,b.id desc limit 40 offset ${offset}`.then((rows) =>
     rows.map((row) => ({ ...row, receipt: JSON.parse(row.receipt) })),
   );
@@ -87,9 +107,10 @@ export async function pay(tx: TransactionSql, a: Actor, p: Payment) {
     return { id: previous.id, paid: previous.paid };
   }
   const [bill] =
-    await tx`select b.id,b.is_paid,o.session_id from orders_bill b join invoices v on v.bill_id=b.id join orders_order o on o.id=b.order_id
+    await tx`select b.id,b.is_paid,b.voided_at,o.session_id from orders_bill b join invoices v on v.bill_id=b.id join orders_order o on o.id=b.order_id
  where b.id=${p.bill} and v.restaurant_id=${a.restaurant} and v.branch_id=${a.branch} for update of b`;
-  if (!bill || bill.is_paid) throw new Conflict("Bill unavailable");
+  if (!bill || bill.is_paid || bill.voided_at)
+    throw new Conflict("Bill unavailable");
   const [balance] =
     await tx`select total-coalesce((select sum(amount) from payments_paymentrecord where bill_id=b.id),0) remaining from orders_bill b where id=${p.bill}`;
   if (balance.remaining !== p.expectedBalance)

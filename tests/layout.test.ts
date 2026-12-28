@@ -59,6 +59,17 @@ test("floor editing, table locks and branch scoping", async () => {
   const fresh = (await get()).tables.find(
     (v: { floor: string }) => v.floor === floor,
   );
+  const waiter = await login("waiter");
+  const visible = await (await call("tables", waiter)).json();
+  expect(visible.find((t: { id: string }) => t.id === fresh.id)).toMatchObject({
+    floorId: floor,
+    floorName: "Garden",
+    shape: "circle",
+    x: 50,
+    y: 10,
+    w: 20,
+    h: 15,
+  });
   const remove = {
     action: "archiveTable",
     id: fresh.id,

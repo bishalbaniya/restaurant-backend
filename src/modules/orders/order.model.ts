@@ -4,6 +4,7 @@ export const orderBody = z
   .strictObject({
     requestId: z.uuid(),
     kind: z.enum(["dine_in", "takeaway", "delivery"]),
+    customer: z.string().trim().min(1).max(80).optional(),
     table: id.optional(),
     session: id.nullable().optional(),
     priority: z.boolean().default(false),

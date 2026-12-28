@@ -37,8 +37,8 @@ export async function send(tx: TransactionSql, a: Actor, d: Draft) {
     await tx`update restaurants_table set status='occupied' where id=${table.id}`;
   }
   const [order] =
-    await tx`insert into orders_order(waiter_id,request_id,request_hash,kind,dispatch_branch_id,session_id,status,notes,is_priority,is_deleted,created_at,updated_at)
- values(${a.employee},${d.requestId},${hash},${d.kind},${session ? null : a.branch},${session},'confirmed',${d.notes},${d.priority},false,now(),now()) returning id`;
+    await tx`insert into orders_order(customer_name,waiter_id,request_id,request_hash,kind,dispatch_branch_id,session_id,status,notes,is_priority,is_deleted,created_at,updated_at)
+ values(${d.table ? null : (d.customer ?? null)},${a.employee},${d.requestId},${hash},${d.kind},${session ? null : a.branch},${session},'confirmed',${d.notes},${d.priority},false,now(),now()) returning id`;
   for (const line of d.items) {
     const [item] =
       await tx`select i.id,i.name,coalesce(bi.price,i.price)::text price,coalesce(nullif(bi.station,''),i.station) station
@@ -84,13 +84,30 @@ export async function send(tx: TransactionSql, a: Actor, d: Draft) {
   await tx`insert into accounts_notice(branch_id,role,event,message,key,created_at,updated_at) values(${a.branch},'kitchen','submitted',${"New order #" + order.id},${"submitted:" + order.id},now(),now())`;
   return { id: order.id };
 }
-export async function serve(tx: TransactionSql, a: Actor, id: string) {
-  const [line] =
-    await tx`select o.id from orders_orderitem i join orders_order o on o.id=i.order_id
+export async function serve(
+  tx: TransactionSql,
+  a: Actor,
+  input: string | string[],
+) {
+  const ids = typeof input === "string" ? [input] : [...new Set(input)];
+  const lines =
+    await tx`select o.id, coalesce('visit:'||o.session_id, 'pickup:'||o.id) party
+ from orders_orderitem i join orders_order o on o.id=i.order_id
  left join restaurants_tablesession s on s.id=o.session_id left join restaurants_table t on t.id=s.table_id left join restaurants_floor f on f.id=t.floor_id
- where i.id=${id} and coalesce(o.dispatch_branch_id,f.branch_id)=${a.branch} and i.status='ready' and not i.is_deleted and not o.is_deleted and o.status in ('preparing','partially_ready','ready') for update of o,i`;
-  if (!line) throw new Conflict("Item unavailable");
-  await tx`update orders_orderitem set status='served',served_at=now(),updated_at=now() where id=${id}`;
-  await tx`update orders_order set status='served',updated_at=now() where id=${line.id} and not exists(select from orders_orderitem where order_id=${line.id} and not is_deleted and status<>'served')`;
+ where i.id in ${tx(ids)} and coalesce(o.dispatch_branch_id,f.branch_id)=${a.branch}
+ and (o.session_id is null or s.is_active) and i.status='ready' and not i.is_deleted and not o.is_deleted
+ and o.status in ('preparing','partially_ready','ready') order by o.id,i.id for update of o,i`;
+  if (
+    lines.length !== ids.length ||
+    lines.some((line) => line.party !== lines[0].party)
+  )
+    throw new Conflict("Order changed. Refresh and try again.");
+  const orders = [...new Set(lines.map((line) => line.id))];
+  await tx`update orders_orderitem set status='served',served_at=now(),updated_at=now() where id in ${tx(ids)}`;
+  await tx`update orders_order set updated_at=now(),status=(select case
+ when bool_and(status='served') then 'served'
+ when bool_and(status in ('ready','served')) then 'ready'
+ when bool_or(status='ready') then 'partially_ready' else 'preparing' end
+ from orders_orderitem where order_id=orders_order.id and not is_deleted) where id in ${tx(orders)}`;
   return { ok: true };
 }

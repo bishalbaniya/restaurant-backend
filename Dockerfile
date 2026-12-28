@@ -4,6 +4,7 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src/ src/
+COPY docs/openapi-v2.json docs/openapi-v2.json
 COPY drizzle.config.ts ./
 COPY drizzle/ drizzle/
 RUN bun run build

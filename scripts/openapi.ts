@@ -148,11 +148,20 @@ const responses: Record<string, z.ZodType> = {
   "GET tables": z.array(
     id.extend({
       label: str,
+      floorId: str,
+      floorName: str,
+      shape: str,
+      x: num.nullable(),
+      y: num.nullable(),
+      w: num,
+      h: num,
       floor: str,
       capacity: num,
       status: str,
       session: nullable,
       checkout: bool,
+      bill: nullable,
+      covers: num.nullable(),
       billable: nullable,
       ordered: bool,
       bookings: z.array(
@@ -179,6 +188,9 @@ const responses: Record<string, z.ZodType> = {
   "GET orders": z.array(
     id.extend({
       kind: str,
+      placed: str,
+      tableId: nullable,
+      bill: nullable,
       status: str,
       priority: bool,
       notes: str,
@@ -190,11 +202,15 @@ const responses: Record<string, z.ZodType> = {
     }),
   ),
   "POST orders": id,
+  "POST items/serve": ok,
   "POST items/:id/serve": ok,
   "POST checkout": id,
+  "POST checkout/undo": ok,
+  "POST kitchen": ok,
   "GET bills": z.array(
     id.extend({
       number: str,
+      destination: str,
       subtotal: str,
       tax: str,
       discount: str,
@@ -225,6 +241,7 @@ const responses: Record<string, z.ZodType> = {
     id.extend({
       orderNote: str,
       ticket: str,
+      session: nullable,
       station: str,
       minutes: num,
       quantity: num,

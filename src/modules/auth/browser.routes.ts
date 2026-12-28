@@ -1,3 +1,4 @@
+import { matchesOrigin } from "@/shared/security/origin";
 import { Elysia } from "elysia";
 import { credentials } from "./auth.model";
 import { login, rotate } from "./auth.service";
@@ -9,7 +10,7 @@ function allowed(request: Request) {
   const origin = process.env.RESTAURANT_ORIGIN;
   return (
     !!origin &&
-    origin === request.headers.get("origin") &&
+    matchesOrigin(origin, request.headers.get("origin")) &&
     (origin.startsWith("https://") ||
       (process.env.NODE_ENV !== "production" &&
         /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)))

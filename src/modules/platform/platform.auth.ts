@@ -1,3 +1,4 @@
+import { matchesOrigin } from "@/shared/security/origin";
 import { sql } from "@/infrastructure/database/database.client";
 import { digest } from "@/shared/security/password";
 import { randomBytes } from "node:crypto";
@@ -40,7 +41,7 @@ export async function authenticate(
   const c = config();
   if (
     !c ||
-    origin !== c.origin ||
+    !matchesOrigin(c.origin, origin) ||
     !(await Bun.password.verify(input.password, c.hash)) ||
     input.username !== c.user
   )
@@ -65,7 +66,8 @@ export function operator<T>(
   if (
     !c ||
     !token ||
-    (request.method !== "GET" && request.headers.get("origin") !== c.origin)
+    (request.method !== "GET" &&
+      !matchesOrigin(c.origin, request.headers.get("origin")))
   )
     return null;
   const key = digest(token);
