@@ -1,4 +1,4 @@
-import { matchesOrigin } from "@/shared/security/origin";
+import { developmentHttpOrigin, matchesOrigin } from "@/shared/security/origin";
 import { Elysia } from "elysia";
 import { credentials } from "./auth.model";
 import { login, rotate } from "./auth.service";
@@ -11,9 +11,7 @@ function allowed(request: Request) {
   return (
     !!origin &&
     matchesOrigin(origin, request.headers.get("origin")) &&
-    (origin.startsWith("https://") ||
-      (process.env.NODE_ENV !== "production" &&
-        /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)))
+    (origin.startsWith("https://") || developmentHttpOrigin(origin))
   );
 }
 function refresh(request: Request) {

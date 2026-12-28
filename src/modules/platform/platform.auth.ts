@@ -1,4 +1,4 @@
-import { matchesOrigin } from "@/shared/security/origin";
+import { developmentHttpOrigin, matchesOrigin } from "@/shared/security/origin";
 import { sql } from "@/infrastructure/database/database.client";
 import { digest } from "@/shared/security/password";
 import { randomBytes } from "node:crypto";
@@ -19,14 +19,7 @@ function config() {
     PLATFORM_ORIGIN: origin,
   } = process.env;
   if (!user || !hash || !origin || !hash.startsWith("$argon2id$")) return;
-  if (
-    !origin.startsWith("https://") &&
-    !(
-      process.env.NODE_ENV !== "production" &&
-      /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
-    )
-  )
-    return;
+  if (!origin.startsWith("https://") && !developmentHttpOrigin(origin)) return;
   return {
     user,
     hash,
